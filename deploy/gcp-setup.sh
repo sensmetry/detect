@@ -1,21 +1,22 @@
 #!/usr/bin/env bash
 # One-time GCP setup for .github/workflows/deploy.yml. Run by someone with Owner (or
-# IAM Admin + Secret Manager Admin) on the project, with the licence file at hand:
+# IAM Admin + Secret Manager Admin) on the project, with a file that holds the Syside
+# licence key and nothing else:
 #
-#   bash deploy/gcp-setup.sh /path/to/syside-license.lic
+#   bash deploy/gcp-setup.sh /path/to/syside-license-key.txt
 #
 # Re-running is safe: each create step is skipped when the resource exists. A re-run
-# with a licence file adds it as a new version of the secret.
+# adds the key as a new version of the secret, which instances started afterwards read.
 set -euo pipefail
 
-LICENSE_FILE="${1:?usage: $0 /path/to/syside-license.lic}"
-[ -f "$LICENSE_FILE" ] || { echo "no such file: $LICENSE_FILE" >&2; exit 1; }
+LICENSE_KEY_FILE="${1:?usage: $0 /path/to/syside-license-key.txt}"
+[ -f "$LICENSE_KEY_FILE" ] || { echo "no such file: $LICENSE_KEY_FILE" >&2; exit 1; }
 
 PROJECT_ID=detect-sysmlv2
 REGION=us-central1
 GITHUB_REPO=sensmetry/detect
 AR_REPO=detect
-SECRET=syside-license
+SECRET=syside-license-key
 DEPLOY_SA="github-deploy@${PROJECT_ID}.iam.gserviceaccount.com"
 RUNTIME_SA="detect-webapp-runtime@${PROJECT_ID}.iam.gserviceaccount.com"
 POOL=github
@@ -32,12 +33,15 @@ gcloud artifacts repositories describe "$AR_REPO" --project "$PROJECT_ID" --loca
   || gcloud artifacts repositories create "$AR_REPO" --project "$PROJECT_ID" --location "$REGION" \
        --repository-format docker
 
-# Licence secret.
+# Licence key secret. The key is stored without a line ending, because the secret's whole
+# value becomes the value of SYSIDE_LICENSE_KEY.
 if gcloud secrets describe "$SECRET" --project "$PROJECT_ID" >/dev/null 2>&1; then
-  gcloud secrets versions add "$SECRET" --project "$PROJECT_ID" --data-file "$LICENSE_FILE"
+  tr -d '\r\n' < "$LICENSE_KEY_FILE" \
+    | gcloud secrets versions add "$SECRET" --project "$PROJECT_ID" --data-file -
 else
-  gcloud secrets create "$SECRET" --project "$PROJECT_ID" --replication-policy automatic \
-    --data-file "$LICENSE_FILE"
+  tr -d '\r\n' < "$LICENSE_KEY_FILE" \
+    | gcloud secrets create "$SECRET" --project "$PROJECT_ID" --replication-policy automatic \
+        --data-file -
 fi
 
 # Service accounts.
@@ -48,7 +52,7 @@ gcloud iam service-accounts describe "$DEPLOY_SA" --project "$PROJECT_ID" >/dev/
   || gcloud iam service-accounts create github-deploy --project "$PROJECT_ID" \
        --display-name "GitHub Actions deployer for ${GITHUB_REPO}"
 
-# The running service may read the licence and nothing else.
+# The running service may read the licence key and nothing else.
 gcloud secrets add-iam-policy-binding "$SECRET" --project "$PROJECT_ID" \
   --member "serviceAccount:${RUNTIME_SA}" --role roles/secretmanager.secretAccessor
 

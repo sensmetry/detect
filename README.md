@@ -68,10 +68,14 @@ docker build -t detect-webapp .
 
 Dependencies are managed by [uv](https://docs.astral.sh/uv/): `pyproject.toml` declares them and `uv.lock` pins every package by version and hash. The image installs with `uv sync --frozen`, which fails rather than silently relocking.
 
-The image contains no licence. `SYSIDE_LICENSE_FILE` points at `/secrets/syside-license.lic`, which is expected to be mounted at runtime, for example:
+The image contains no licence. Pass the key at runtime in `SYSIDE_LICENSE_KEY`; with the variable already set in your shell, this passes it through without writing the key on the command line:
 
 ```sh
-docker run -p 8080:8080 -v /path/to/syside-license.lic:/secrets/syside-license.lic:ro detect-webapp
+docker run -p 8080:8080 -e SYSIDE_LICENSE_KEY detect-webapp
 ```
 
+Syside validates the key online each time the container starts, so the container needs network access to the Syside licence server. It writes the certificate it receives to the path in `SYSIDE_LICENSE_FILE`, which the image sets to `/tmp/syside-license.lic`.
+
 Do not pass the licence through an `ENV` instruction or a build argument: those are recorded in the image and can be read with `docker history`. `.dockerignore` excludes `*.lic` from the build context for the same reason.
+
+The deployed service reads the key from the Secret Manager secret `syside-license-key`. To replace the key, add a new version of that secret (`deploy/gcp-setup.sh` does this); instances started afterwards use it. Never commit the key: this repository is public.
