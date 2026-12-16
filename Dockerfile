@@ -14,9 +14,10 @@ RUN uv sync --frozen --no-dev
 
 COPY . /app/
 
-# The Syside Pro licence is NOT baked into this image. Mount it at runtime and point
-# SYSIDE_LICENSE_FILE at it; that is the variable that accepts a .lic certificate.
-ENV SYSIDE_LICENSE_FILE=/secrets/syside-license.lic
+# The Syside Pro licence is NOT baked into this image. Pass the key at runtime in
+# SYSIDE_LICENSE_KEY. Syside validates the key online when it is imported and writes the
+# certificate it receives to SYSIDE_LICENSE_FILE, so that path must be writable.
+ENV SYSIDE_LICENSE_FILE=/tmp/syside-license.lic
 
 ENV PORT=8080
 EXPOSE 8080

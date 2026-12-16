@@ -40,8 +40,9 @@ jobs:
 
       # Public access is set once on the service and survives deploys; this step does not set
       # it, because the deployer holds roles/run.developer, which cannot change IAM policy.
-      # The licence is mounted from Secret Manager at the path the Dockerfile's
-      # SYSIDE_LICENSE_FILE points at, so it never enters the image or this log.
+      # The licence key is read from Secret Manager into SYSIDE_LICENSE_KEY when an instance
+      # starts, so it never enters the image, this repository or this log. --set-secrets
+      # replaces every secret on the service: a secret that is not listed here is removed.
       - name: Deploy
         run: |
           gcloud run deploy "$SERVICE" \
@@ -49,6 +50,6 @@ jobs:
             --region "$REGION" \
             --image "$IMAGE" \
             --service-account "detect-webapp-runtime@${PROJECT_ID}.iam.gserviceaccount.com" \
-            --set-secrets "/secrets/syside-license.lic=syside-license:latest" \
+            --set-secrets "SYSIDE_LICENSE_KEY=syside-license-key:latest" \
             --port 8080 \
             --quiet
